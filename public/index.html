@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETH/USD Institutional Continuation Sweep Scanner</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #121821;
+      --panel2: #171f2a;
+      --text: #edf2f7;
+      --muted: #96a1b2;
+      --border: #243041;
+      --green: #16c784;
+      --red: #ea3943;
+      --amber: #ffb020;
+      --blue: #4da3ff;
+      --grey: #697586;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #111928 0%, var(--bg) 62%);
+      color: var(--text);
+    }
+    .wrap { max-width: 1380px; margin: 0 auto; padding: 24px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 31px; line-height: 1.1; }
+    .sub { color: var(--muted); margin-top: 7px; font-size: 14px; }
+    .top-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .chip { background: rgba(255,255,255,0.04); border: 1px solid var(--border); padding: 10px 13px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+    .chip strong { color: var(--text); }
+    button { background: linear-gradient(180deg, #1a73e8, #1159bb); color: white; border: none; border-radius: 12px; padding: 12px 16px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 24px rgba(17,89,187,0.28); }
+    button.secondary { background: rgba(255,255,255,0.05); box-shadow: none; border: 1px solid var(--border); }
+    button.danger { background: linear-gradient(180deg, #6b7280, #4b5563); box-shadow: none; }
+    button:disabled { opacity: 0.65; cursor: wait; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, .85fr); gap: 20px; align-items: start; }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0.012)); border: 1px solid var(--border); border-radius: 22px; padding: 20px; box-shadow: 0 12px 36px rgba(0,0,0,.22); }
+    .hero { padding: 24px; }
+    .state-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .state-badge { display: inline-flex; padding: 10px 14px; border-radius: 999px; font-size: 12px; letter-spacing: .08em; font-weight: 900; text-transform: uppercase; border: 1px solid transparent; }
+    .status-NO_TRADE, .status-SCANNER_PAUSED_WEEKEND_MODE_OFF, .status-PAUSED { background: rgba(105,117,134,.18); color: #c1cada; border-color: rgba(105,117,134,.28); }
+    .status-WE_ARE_CLOSE { background: rgba(255,176,32,.12); color: #ffd27d; border-color: rgba(255,176,32,.28); }
+    .status-TRADE_IDEA_READY, .status-WIN_TP1_HIT, .status-TP2_HIT { background: rgba(22,199,132,.12); color: #6ef0b8; border-color: rgba(22,199,132,.28); }
+    .status-ACTIVE_TRADE { background: rgba(77,163,255,.12); color: #9cccff; border-color: rgba(77,163,255,.28); }
+    .status-LOSS_STOP_HIT { background: rgba(234,57,67,.12); color: #ff7f88; border-color: rgba(234,57,67,.28); }
+    .status-EXPIRED, .status-MONITOR_ONLY, .status-WEEKEND_MONITOR_ONLY_NO_NEW_IDEAS { background: rgba(255,255,255,.055); color: #d4d9e2; border-color: rgba(255,255,255,.12); }
+    .hero h2 { margin: 8px 0 6px; font-size: 34px; line-height: 1; }
+    .summary { color: var(--muted); font-size: 15px; line-height: 1.55; }
+    .bar-shell { width: 100%; height: 14px; background: #0f141c; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin: 12px 0 10px; }
+    .bar-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--grey), var(--amber), var(--green)); transition: width .4s ease; }
+    .metrics, .info-grid, .stats-grid, .levels-grid, .settings-grid { display: grid; gap: 12px; }
+    .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 16px; }
+    .info-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .levels-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .metric { background: var(--panel2); border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px; }
+    .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+    .value { font-size: 19px; font-weight: 850; line-height: 1.2; overflow-wrap: anywhere; }
+    .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .tiny { color: var(--muted); font-size: 13px; }
+    .stack { display: flex; flex-direction: column; gap: 20px; }
+    .section-title { margin: 0 0 14px; font-size: 18px; }
+    .checklist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+    .check-item { display: flex; align-items: center; gap: 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; min-height: 54px; }
+    .dot { width: 12px; height: 12px; border-radius: 999px; flex: 0 0 auto; }
+    .pass { background: var(--green); }
+    .fail { background: var(--red); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 11px 9px; border-bottom: 1px solid rgba(255,255,255,.06); text-align: left; font-size: 13px; white-space: nowrap; }
+    th { color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+    .empty { color: var(--muted); text-align: center; padding: 22px 10px; }
+    .field { display: flex; flex-direction: column; gap: 8px; }
+    .field label { color: var(--muted); font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
+    .field input, .field select { background: #0f141c; color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; font: inherit; min-width: 0; }
+    .settings-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    .notice { color: var(--muted); font-size: 13px; margin-top: 10px; line-height: 1.45; }
+    .pill { display: inline-flex; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: rgba(255,255,255,.035); font-size: 12px; }
+    @media (max-width: 1120px) { .grid { grid-template-columns: 1fr; } .metrics, .info-grid, .stats-grid, .levels-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .wrap { padding: 16px; } h1 { font-size: 25px; } .hero h2 { font-size: 28px; } .metrics, .info-grid, .stats-grid, .levels-grid, .checklist, .settings-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>ETH/USD Institutional Continuation Sweep Scanner</h1>
+        <div class="sub">H4 EMA200 + H1 EMA50 bias • M15 liquidity sweep • stop-order ideas • adjustable TP1/TP2 RR • server-side background scans</div>
+      </div>
+      <div class="top-actions">
+        <div id="lastScan" class="chip">Last server scan: --</div>
+        <div id="nextScan" class="chip">Next expected: --</div>
+        <div id="profileChip" class="chip"><strong>Profile:</strong> --</div>
+        <button id="refreshBtn">Run Scan Now</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <main class="stack">
+        <section class="card hero">
+          <div class="state-row">
+            <div>
+              <div id="stateBadge" class="state-badge status-NO_TRADE">NO TRADE</div>
+              <h2 id="stateTitle">NO TRADE</h2>
+              <div id="summaryText" class="summary">Waiting for scanner state.</div>
+            </div>
+            <div class="metric" style="min-width:240px">
+              <div class="label">Current Price</div>
+              <div id="priceBlock" class="value mono">ETH/USD: --</div>
+              <div id="dataSource" class="tiny">Data source: --</div>
+            </div>
+          </div>
+
+          <div class="bar-shell"><div id="progressFill" class="bar-fill"></div></div>
+          <div class="tiny">Score: <span id="progressLabel">0/100</span></div>
+
+          <div class="metrics">
+            <div class="metric"><div class="label">Background scanner</div><div id="modeValue" class="value">--</div></div>
+            <div class="metric"><div class="label">Session</div><div id="sessionValue" class="value">--</div></div>
+            <div class="metric"><div class="label">H4/H1 Bias</div><div id="biasValue" class="value">--</div></div>
+            <div class="metric"><div class="label">Weekend Mode</div><div id="weekendModeTop" class="value">--</div></div>
+          </div>
+
+          <div id="checklistBox" class="checklist"></div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Trade Idea Panel</h3>
+          <div class="info-grid">
+            <div class="metric"><div class="label">Status</div><div id="tradeStatus" class="value">--</div></div>
+            <div class="metric"><div class="label">Direction</div><div id="tradeDirection" class="value">--</div></div>
+            <div class="metric"><div class="label">Order Type</div><div id="tradeOrder" class="value">--</div></div>
+            <div class="metric"><div class="label">Score</div><div id="tradeScore" class="value">--</div></div>
+            <div class="metric"><div class="label">Entry</div><div id="tradeEntry" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Stop</div><div id="tradeStop" class="value mono">--</div></div>
+            <div class="metric"><div class="label">TP1</div><div id="tradeTP1" class="value mono">--</div></div>
+            <div class="metric"><div class="label">TP2</div><div id="tradeTP2" class="value mono">--</div></div>
+            <div class="metric"><div class="label">TP1 RR</div><div id="tradeTP1RR" class="value">--</div></div>
+            <div class="metric"><div class="label">TP2 RR</div><div id="tradeTP2RR" class="value">--</div></div>
+            <div class="metric"><div class="label">Sweep Type</div><div id="tradeSweep" class="value">--</div></div>
+            <div class="metric"><div class="label">Expires</div><div id="tradeExpiry" class="value">--</div></div>
+          </div>
+          <div class="notice">The scanner only creates trade ideas. You manually place any BUY STOP / SELL STOP order yourself. No auto-trading and no lot-size calculator are included.</div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Current Read</h3>
+          <div class="info-grid">
+            <div class="metric"><div class="label">H4 EMA200</div><div id="h4EmaValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">H1 EMA50</div><div id="h1EmaValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">M15 ATR</div><div id="m15AtrValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Daily VWAP</div><div id="vwapValue" class="value mono">--</div></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Scanner Levels</h3>
+          <div class="levels-grid">
+            <div class="metric"><div class="label">Previous Day High</div><div id="pdhValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Previous Day Low</div><div id="pdlValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Asia High</div><div id="asiaHighValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Asia Low</div><div id="asiaLowValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">London High</div><div id="londonHighValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">London Low</div><div id="londonLowValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Daily Open</div><div id="dailyOpenValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Weekly Open</div><div id="weeklyOpenValue" class="value mono">--</div></div>
+            <div class="metric"><div class="label">Nearest Round</div><div id="roundValue" class="value mono">--</div></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Reasoning</h3>
+          <div id="reasoningBox" class="summary">--</div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">History</h3>
+          <div style="overflow-x:auto">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Status</th><th>Dir</th><th>Session</th><th>Entry</th><th>Stop</th><th>TP1</th><th>TP2</th><th>Score</th><th>Ambiguous</th></tr>
+              </thead>
+              <tbody id="historyRows"><tr><td colspan="10" class="empty">No trade ideas yet</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <aside class="stack">
+        <section class="card">
+          <h3 class="section-title">Runtime Settings</h3>
+          <div class="settings-grid">
+            <div class="field"><label>TP1 RR</label><input id="tp1RR" type="number" min="1" max="3" step="0.1" /></div>
+            <div class="field"><label>TP2 RR</label><input id="tp2RR" type="number" min="1.5" max="5" step="0.1" /></div>
+            <div class="field"><label>Max London Ideas</label><input id="maxLondon" type="number" min="0" max="5" step="1" /></div>
+            <div class="field"><label>Max New York Ideas</label><input id="maxNY" type="number" min="0" max="5" step="1" /></div>
+            <div class="field"><label>Max Daily Ideas</label><input id="maxDaily" type="number" min="1" max="10" step="1" /></div>
+            <div class="field"><label>Cooldown Minutes</label><select id="cooldown"><option>15</option><option>30</option><option>45</option><option>60</option><option>90</option></select></div>
+            <div class="field"><label>Weekday Min Score</label><input id="weekdayScore" type="number" min="70" max="90" step="1" /></div>
+            <div class="field"><label>Weekend Min Score</label><input id="weekendScore" type="number" min="70" max="95" step="1" /></div>
+            <div class="field"><label>Trade Idea Expiry</label><input id="expiry" type="number" min="15" max="720" step="5" /></div>
+            <div class="field"><label>ATR Stop Buffer</label><input id="atrBuffer" type="number" min="0" max="0.5" step="0.05" /></div>
+            <div class="field"><label>Weekend Mode</label><select id="weekendMode"><option value="OFF">Off</option><option value="MONITOR_ONLY">Monitor Only</option><option value="FULL_SCAN">Full Scan</option></select></div>
+            <div class="field"><label>Weekend Max Ideas</label><input id="weekendMax" type="number" min="0" max="5" step="1" /></div>
+            <div class="field"><label>Active Scan Every</label><input id="activeInterval" type="number" min="5" max="60" step="5" /></div>
+            <div class="field"><label>Monitor Every</label><input id="monitorInterval" type="number" min="5" max="240" step="5" /></div>
+            <div class="field"><label>Monitor Active Trades</label><select id="monitorEnabled"><option value="true">On</option><option value="false">Off</option></select></div>
+            <div class="field"><label>Learning Mode</label><select id="learningMode"><option value="OFF">Off</option><option value="JOURNAL_ONLY">Journal Only</option><option value="RECOMMENDATIONS_ONLY">Recommendations Only</option><option value="APPROVED_OPTIMISATION">Approved Optimisation</option></select></div>
+          </div>
+          <div class="settings-actions">
+            <button id="saveSettingsBtn">Save Settings</button>
+            <button id="resetSettingsBtn" class="secondary">Reset to Default</button>
+          </div>
+          <div id="settingsStatus" class="notice">Settings not loaded yet.</div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Performance</h3>
+          <div class="stats-grid">
+            <div class="metric"><div class="label">Ideas</div><div id="statIdeas" class="value">0</div></div>
+            <div class="metric"><div class="label">Triggered</div><div id="statTriggered" class="value">0</div></div>
+            <div class="metric"><div class="label">Wins</div><div id="statWins" class="value">0</div></div>
+            <div class="metric"><div class="label">Losses</div><div id="statLosses" class="value">0</div></div>
+            <div class="metric"><div class="label">TP2 Hits</div><div id="statTP2" class="value">0</div></div>
+            <div class="metric"><div class="label">Expired</div><div id="statExpired" class="value">0</div></div>
+            <div class="metric"><div class="label">Open</div><div id="statOpen" class="value">0</div></div>
+            <div class="metric"><div class="label">TP1 Win Rate</div><div id="statWinRate" class="value">0%</div></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Scanner Learning</h3>
+          <div class="info-grid" style="grid-template-columns:1fr 1fr">
+            <div class="metric"><div class="label">Sample Size</div><div id="learnSample" class="value">0</div></div>
+            <div class="metric"><div class="label">Idea Trigger Rate</div><div id="learnTrigger" class="value">--</div></div>
+            <div class="metric"><div class="label">TP1 Win Rate</div><div id="learnWin" class="value">--</div></div>
+            <div class="metric"><div class="label">Expired Rate</div><div id="learnExpired" class="value">--</div></div>
+            <div class="metric"><div class="label">Best Session</div><div id="learnSession" class="value">--</div></div>
+            <div class="metric"><div class="label">Best Sweep</div><div id="learnSweep" class="value">--</div></div>
+          </div>
+          <div id="recommendations" class="notice">No learning recommendations yet. The scanner needs enough completed ideas first.</div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Health</h3>
+          <div id="healthBox" class="summary">--</div>
+          <div class="notice"><span class="pill">Server-side</span> <span class="pill">Supabase logged</span> <span class="pill">No lot size</span> <span class="pill">No auto-trading</span></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const fields = {
+      tp1RR: $('tp1RR'), tp2RR: $('tp2RR'), maxLondon: $('maxLondon'), maxNY: $('maxNY'), maxDaily: $('maxDaily'), cooldown: $('cooldown'), weekdayScore: $('weekdayScore'), weekendScore: $('weekendScore'), expiry: $('expiry'), atrBuffer: $('atrBuffer'), weekendMode: $('weekendMode'), weekendMax: $('weekendMax'), activeInterval: $('activeInterval'), monitorInterval: $('monitorInterval'), monitorEnabled: $('monitorEnabled'), learningMode: $('learningMode')
+    };
+
+    function fmtPrice(v) { return v == null || Number.isNaN(Number(v)) ? '--' : Number(v).toFixed(2); }
+    function pct(v) { return v == null || Number.isNaN(Number(v)) ? '--' : `${Math.round(Number(v) * 100)}%`; }
+    function fmtTime(iso) {
+      if (!iso) return '--';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '--';
+      return d.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+    function clsStatus(status) { return String(status || 'NO TRADE').replace(/[^A-Z0-9]+/gi, '_').replace(/^_|_$/g, '').toUpperCase(); }
+    function cleanStatus(status) { return String(status || 'NO TRADE').replaceAll('_', ' '); }
+
+    async function apiJson(url, options = {}) {
+      const res = await fetch(url, { cache: 'no-store', ...options });
+      const text = await res.text();
+      let json = {};
+      try { json = text ? JSON.parse(text) : {}; } catch (e) { throw new Error(text || `Invalid JSON from ${url}`); }
+      if (!res.ok || json.ok === false) throw new Error(json.error || `Request failed ${res.status}`);
+      return json;
+    }
+
+    function renderChecklist(items) {
+      const box = $('checklistBox');
+      if (!Array.isArray(items) || !items.length) {
+        box.innerHTML = '<div class="check-item"><span class="dot fail"></span><div>No checklist from latest scan yet</div></div>';
+        return;
+      }
+      box.innerHTML = items.map((item) => `<div class="check-item"><span class="dot ${item.passed ? 'pass' : 'fail'}"></span><div>${item.label} <span class="tiny">(${item.points || 0})</span></div></div>`).join('');
+    }
+
+    function renderHistory(rows) {
+      const body = $('historyRows');
+      if (!Array.isArray(rows) || !rows.length) {
+        body.innerHTML = '<tr><td colspan="10" class="empty">No trade ideas yet</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map((r) => `<tr><td>${fmtTime(r.time)}</td><td>${r.status || '--'}</td><td>${r.direction || '--'}</td><td>${r.session || '--'}</td><td class="mono">${fmtPrice(r.entry)}</td><td class="mono">${fmtPrice(r.stop)}</td><td class="mono">${fmtPrice(r.tp1)}</td><td class="mono">${fmtPrice(r.tp2)}</td><td>${r.score ?? '--'}</td><td>${r.ambiguous ? 'YES' : '--'}</td></tr>`).join('');
+    }
+
+    function renderState(payload) {
+      const s = payload.scanner || {};
+      const details = s.details || {};
+      const bias = details.bias || {};
+      const levels = details.levels || {};
+      const value = details.valueCheck || {};
+      const sweep = details.sweep || {};
+      const status = cleanStatus(s.status || 'NO TRADE');
+      $('lastScan').textContent = `Last server scan: ${fmtTime(s.lastScanAt)}`;
+      $('nextScan').textContent = `Next server wake: ${s.nextScanText || '--'}`;
+      $('profileChip').innerHTML = `<strong>Profile:</strong> ${s.settingsProfile || '--'}`;
+      $('stateBadge').className = `state-badge status-${clsStatus(status)}`;
+      $('stateBadge').textContent = status;
+      $('stateTitle').textContent = status;
+      $('summaryText').textContent = details.summary || s.status || '--';
+      $('progressFill').style.width = `${s.score || 0}%`;
+      $('progressLabel').textContent = `${s.score || 0}/100`;
+      $('priceBlock').textContent = `ETH/USD: ${fmtPrice(details.currentPrice)}`;
+      $('dataSource').textContent = `Data source: ${s.dataSource || '--'} / ${s.symbol || 'ETH/USD'}${details.priceSource ? ' • ' + details.priceSource : ''}`;
+      $('modeValue').textContent = s.mode || '--';
+      $('sessionValue').textContent = s.currentSession || '--';
+      $('biasValue').textContent = bias.bias || `${bias.h4Direction || '--'} / ${bias.h1Direction || '--'}`;
+      $('weekendModeTop').textContent = (currentSettings.weekendMode || '--').replace('_', ' ');
+      renderChecklist(details.checklist || []);
+
+      const t = s.trade || {};
+      $('tradeStatus').textContent = t.status || '--';
+      $('tradeDirection').textContent = t.direction || '--';
+      $('tradeOrder').textContent = t.orderType || '--';
+      $('tradeScore').textContent = t.score ?? '--';
+      $('tradeEntry').textContent = fmtPrice(t.entry);
+      $('tradeStop').textContent = fmtPrice(t.stop);
+      $('tradeTP1').textContent = fmtPrice(t.tp1);
+      $('tradeTP2').textContent = fmtPrice(t.tp2);
+      $('tradeTP1RR').textContent = t.tp1RR == null ? '--' : `${t.tp1RR}R`;
+      $('tradeTP2RR').textContent = t.tp2RR == null ? '--' : `${t.tp2RR}R`;
+      $('tradeSweep').textContent = t.sweepType || '--';
+      $('tradeExpiry').textContent = fmtTime(t.expiresAt);
+
+      $('h4EmaValue').textContent = fmtPrice(bias.h4Ema200);
+      $('h1EmaValue').textContent = fmtPrice(bias.h1Ema50);
+      $('m15AtrValue').textContent = fmtPrice(sweep.m15Atr || value.m15Atr);
+      $('vwapValue').textContent = fmtPrice(value.vwap);
+      $('pdhValue').textContent = fmtPrice(levels.previousDayHigh);
+      $('pdlValue').textContent = fmtPrice(levels.previousDayLow);
+      $('asiaHighValue').textContent = fmtPrice(levels.asiaHigh);
+      $('asiaLowValue').textContent = fmtPrice(levels.asiaLow);
+      $('londonHighValue').textContent = fmtPrice(levels.londonHigh);
+      $('londonLowValue').textContent = fmtPrice(levels.londonLow);
+      $('dailyOpenValue').textContent = fmtPrice(levels.dailyOpen);
+      $('weeklyOpenValue').textContent = fmtPrice(levels.weeklyOpen);
+      $('roundValue').textContent = fmtPrice(levels.nearestRound);
+      $('reasoningBox').textContent = [bias.reason, value.reason, sweep.reason, details.caps?.reason].filter(Boolean).join(' ' ) || '--';
+
+      const st = s.stats || {};
+      $('statIdeas').textContent = st.ideas ?? 0;
+      $('statTriggered').textContent = st.triggered ?? 0;
+      $('statWins').textContent = st.wins ?? 0;
+      $('statLosses').textContent = st.losses ?? 0;
+      $('statTP2').textContent = st.tp2 ?? 0;
+      $('statExpired').textContent = st.expired ?? 0;
+      $('statOpen').textContent = st.open ?? 0;
+      $('statWinRate').textContent = `${st.tp1WinRate ?? 0}%`;
+      renderHistory(s.history || []);
+
+      const ls = s.learning?.stats || {};
+      $('learnSample').textContent = ls.sample_size ?? 0;
+      $('learnTrigger').textContent = pct(ls.idea_trigger_rate);
+      $('learnWin').textContent = pct(ls.tp1_win_rate);
+      $('learnExpired').textContent = pct(ls.expired_rate);
+      $('learnSession').textContent = ls.best_session || '--';
+      $('learnSweep').textContent = ls.best_sweep_type || '--';
+      const recs = s.learning?.recommendations || [];
+      $('recommendations').innerHTML = recs.length ? recs.map((r) => `<div style="margin-bottom:10px"><strong>${r.setting_key}</strong>: ${r.reason}<br><span class="tiny">Suggested: ${r.suggested_value ?? '--'} • Confidence: ${r.confidence || '--'} • Sample: ${r.sample_size}</span></div>`).join('') : 'No learning recommendations yet. The scanner needs enough completed ideas first.';
+      $('healthBox').textContent = `Mode: ${s.mode || '--'}. Last summary: ${details.summary || '--'}. Provider: ${s.dataSource || '--'}. Price source: ${details.priceSource || '--'}. ${details.priceError ? 'Price warning: ' + details.priceError + '. ' : ''}Open trade ideas are monitored server-side when required.`;
+    }
+
+    let currentSettings = {};
+    function applySettings(payload) {
+      const s = payload.settings || {};
+      currentSettings = s;
+      fields.tp1RR.value = s.tp1RR ?? 1.5;
+      fields.tp2RR.value = s.tp2RR ?? 2.5;
+      fields.maxLondon.value = s.maxLondonTradeIdeas ?? 1;
+      fields.maxNY.value = s.maxNewYorkTradeIdeas ?? 1;
+      fields.maxDaily.value = s.maxDailyTradeIdeas ?? 2;
+      fields.cooldown.value = String(s.cooldownAfterIdeaMinutes ?? 30);
+      fields.weekdayScore.value = s.weekdayMinScore ?? 70;
+      fields.weekendScore.value = s.weekendMinScore ?? 80;
+      fields.expiry.value = s.tradeIdeaExpiryMinutes ?? 90;
+      fields.atrBuffer.value = s.atrBuffer ?? 0.2;
+      fields.weekendMode.value = s.weekendMode || 'OFF';
+      fields.weekendMax.value = s.weekendMaxDailyIdeas ?? 1;
+      fields.activeInterval.value = s.activeScanIntervalMin ?? 5;
+      fields.monitorInterval.value = s.monitorScanIntervalMin ?? 5;
+      fields.monitorEnabled.value = String(s.monitorEnabled ?? true);
+      fields.learningMode.value = s.learningMode || 'RECOMMENDATIONS_ONLY';
+      $('settingsStatus').textContent = payload.isDefaultProfile ? 'Default profile loaded.' : 'Custom settings active.';
+      $('settingsStatus').style.color = payload.isDefaultProfile ? 'var(--muted)' : '#ffd27d';
+    }
+
+    function collectSettings() {
+      return {
+        tp1RR: Number(fields.tp1RR.value || 1.5),
+        tp2RR: Number(fields.tp2RR.value || 2.5),
+        maxLondonTradeIdeas: Number(fields.maxLondon.value || 1),
+        maxNewYorkTradeIdeas: Number(fields.maxNY.value || 1),
+        maxDailyTradeIdeas: Number(fields.maxDaily.value || 2),
+        cooldownAfterIdeaMinutes: Number(fields.cooldown.value || 30),
+        weekdayMinScore: Number(fields.weekdayScore.value || 70),
+        weekendMinScore: Number(fields.weekendScore.value || 80),
+        tradeIdeaExpiryMinutes: Number(fields.expiry.value || 90),
+        atrBuffer: Number(fields.atrBuffer.value || 0.2),
+        weekendMode: fields.weekendMode.value || 'OFF',
+        weekendMaxDailyIdeas: Number(fields.weekendMax.value || 1),
+        activeScanIntervalMin: Number(fields.activeInterval.value || 5),
+        monitorScanIntervalMin: Number(fields.monitorInterval.value || 5),
+        monitorEnabled: fields.monitorEnabled.value === 'true',
+        learningMode: fields.learningMode.value || 'RECOMMENDATIONS_ONLY'
+      };
+    }
+
+    async function loadState() { renderState(await apiJson('/.netlify/functions/get-state')); }
+    async function loadSettings() { applySettings(await apiJson('/.netlify/functions/settings')); }
+
+    async function runScanNow() {
+      $('refreshBtn').disabled = true;
+      try { renderState(await apiJson('/.netlify/functions/manual-scan?force=1')); }
+      catch (e) { alert(e.message || 'Manual scan failed'); }
+      finally { $('refreshBtn').disabled = false; }
+    }
+
+    async function saveSettings() {
+      $('saveSettingsBtn').disabled = true;
+      try {
+        const saved = await apiJson('/.netlify/functions/save-settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(collectSettings()) });
+        applySettings(saved);
+        await loadState();
+        alert('Settings saved. The next background scan will use them.');
+      } catch (e) { alert(e.message || 'Failed to save settings'); }
+      finally { $('saveSettingsBtn').disabled = false; }
+    }
+
+    async function resetSettings() {
+      if (!confirm('Reset all ETH scanner settings to locked defaults?')) return;
+      $('resetSettingsBtn').disabled = true;
+      try { applySettings(await apiJson('/.netlify/functions/reset-settings', { method: 'POST' })); await loadState(); }
+      catch (e) { alert(e.message || 'Failed to reset settings'); }
+      finally { $('resetSettingsBtn').disabled = false; }
+    }
+
+    $('refreshBtn').addEventListener('click', runScanNow);
+    $('saveSettingsBtn').addEventListener('click', saveSettings);
+    $('resetSettingsBtn').addEventListener('click', resetSettings);
+
+    Promise.all([loadSettings(), loadState()]).catch((e) => { $('summaryText').textContent = e.message || 'Failed to load dashboard'; });
+    setInterval(() => loadState().catch(() => {}), 30000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/get-state"
+  to = "/.netlify/functions/get-state"
+  status = 200
+
+[[redirects]]
+  from = "/api/state"
+  to = "/.netlify/functions/get-state"
+  status = 200
+
+[[redirects]]
+  from = "/api/manual-scan"
+  to = "/.netlify/functions/manual-scan"
+  status = 200
+
+[[redirects]]
+  from = "/api/settings"
+  to = "/.netlify/functions/settings"
+  status = 200
+
+[[redirects]]
+  from = "/api/save-settings"
+  to = "/.netlify/functions/save-settings"
+  status = 200
+
+[[redirects]]
+  from = "/api/reset-settings"
+  to = "/.netlify/functions/reset-settings"
+  status = 200
+
+[[redirects]]
+  from = "/api/test-telegram"
+  to = "/.netlify/functions/test-telegram"
+  status = 200
+
+[functions]
+  node_bundler = "esbuild"
+
+[functions."scan-active"]
+  schedule = "*/5 * * * *"
+
+[functions."scan-monitor"]
+  schedule = "*/5 * * * *"
